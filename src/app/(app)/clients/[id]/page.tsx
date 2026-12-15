@@ -4,7 +4,9 @@ import { prisma } from "@/lib/db";
 import PageHeader from "@/components/PageHeader";
 import StatusBadge from "@/components/StatusBadge";
 import ClientStatusControl from "@/components/ClientStatusControl";
+import IntakePanel from "@/components/IntakePanel";
 import { formatCurrency, formatDate } from "@/lib/format";
+import { parseSummary, purgeStaleSubmissions } from "@/lib/intake";
 
 export default async function ClientDetailPage({
   params,
@@ -12,6 +14,7 @@ export default async function ClientDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
+  await purgeStaleSubmissions().catch(() => undefined);
 
   const client = await prisma.client.findUnique({
     where: { id },
@@ -21,10 +24,35 @@ export default async function ClientDetailPage({
         orderBy: { createdAt: "desc" },
         include: { generatedBy: { select: { name: true } } },
       },
+      intakeSubs: {
+        orderBy: { submittedAt: "desc" },
+        take: 10,
+        select: {
+          id: true,
+          submittedAt: true,
+          source: true,
+          byteSize: true,
+          summary: true,
+          downloadedAt: true,
+          purgedAt: true,
+        },
+      },
     },
   });
 
   if (!client) notFound();
+
+  const submissions = client.intakeSubs.map((s) => ({
+    id: s.id,
+    submittedAt: s.submittedAt.toISOString(),
+    source: s.source,
+    sizeLabel:
+      s.byteSize > 1024 * 1024 ? `${(s.byteSize / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(s.byteSize / 1024))} KB`,
+    bureaus: parseSummary(s.summary)?.bureaus ?? [],
+    held: s.purgedAt === null,
+    downloadedAt: s.downloadedAt?.toISOString() ?? null,
+    purgedAt: s.purgedAt?.toISOString() ?? null,
+  }));
 
   return (
     <>
@@ -45,6 +73,11 @@ export default async function ClientDetailPage({
       />
 
       <div className="flex-1 space-y-6 px-6 py-6 md:px-8">
+        <IntakePanel
+          clientId={client.id}
+          clientFirstName={client.fullName.trim().split(/\s+/)[0] ?? ""}
+          submissions={submissions}
+        />
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
           <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
             <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Profile</h2>

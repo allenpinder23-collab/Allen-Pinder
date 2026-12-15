@@ -34,6 +34,7 @@ model User {
   createdAt           DateTime  @default(now())
 
   sessions       Session[]
+  intakeLinks    IntakeLink[]
   clientsCreated Client[]   @relation("ClientCreatedBy")
   plansGenerated Plan[]     @relation("PlanGeneratedBy")
   auditLogs      AuditLog[]
@@ -63,7 +64,9 @@ model Client {
   createdById String
   createdBy   User   @relation("ClientCreatedBy", fields: [createdById], references: [id])
 
-  plans Plan[]
+  plans       Plan[]
+  intakeLinks IntakeLink[]
+  intakeSubs  CreditReportSubmission[]
 
   @@index([createdById])
 }
@@ -106,4 +109,49 @@ model AuditLog {
 
   @@index([userId])
   @@index([action])
+}
+
+// A private, single-use link an advisor sends a client so the client can
+// paste (or upload) the HTML of their own credit report from their phone.
+// Only the SHA-256 hash of the token is stored.
+model IntakeLink {
+  id          String    @id @default(cuid())
+  clientId    String
+  client      Client    @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  createdById String
+  createdBy   User      @relation(fields: [createdById], references: [id])
+  tokenHash   String    @unique
+  expiresAt   DateTime
+  usedAt      DateTime?
+  createdAt   DateTime  @default(now())
+
+  submissions CreditReportSubmission[]
+
+  @@index([clientId])
+}
+
+// The raw report HTML a client submitted, encrypted (AES-256-GCM). It is held
+// only until the advisor downloads it to the office Mac, then removed. Rows
+// that are never pulled are purged automatically (see src/lib/intake.ts).
+model CreditReportSubmission {
+  id           String     @id @default(cuid())
+  clientId     String
+  client       Client     @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  intakeLinkId String
+  intakeLink   IntakeLink @relation(fields: [intakeLinkId], references: [id], onDelete: Cascade)
+
+  // Null once the raw report has been removed from the server.
+  encryptedHtml String?
+  iv            String?
+  authTag       String?
+
+  source       String    // "paste" | "upload"
+  byteSize     Int
+  // Non-sensitive summary shown in lists (bureaus found, account count).
+  summary      String?
+  submittedAt  DateTime  @default(now())
+  downloadedAt DateTime?
+  purgedAt     DateTime?
+
+  @@index([clientId])
 }

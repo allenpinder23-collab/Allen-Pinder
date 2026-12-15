@@ -81,7 +81,10 @@ export async function generateClientPlan(
   const userContent = [
     input.clientName ? `Client name: ${input.clientName}` : null,
     `Standard disclaimers to include verbatim (you may add more, do not remove these):\n${STANDARD_DISCLAIMERS.map((d) => `- ${d}`).join("\n")}`,
-    `\n--- CREDIT REPORT (extracted text) ---\n${truncate(input.creditReportText, 60000)}`,
+    `\n--- CREDIT REPORT (extracted text) ---\n${truncate(input.creditReportText, 150000)}`,
+    input.bankStatementTexts.length === 0
+      ? "\n--- BANK STATEMENTS ---\nNone provided yet. Build the budget sections from what the credit report shows, mark figures as estimates, and note in riskFlags that bank statements are still needed."
+      : null,
     ...input.bankStatementTexts.map(
       (t, i) =>
         `\n--- BANK STATEMENT ${i + 1} (extracted text) ---\n${truncate(t, 40000)}`

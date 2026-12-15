@@ -167,6 +167,24 @@ Open http://localhost:3000 — you'll land on `/login`.
 Sign in as an admin and go to `/settings/users` to create additional
 advisor or admin accounts. There's no self-service signup by design.
 
+## Client credit report intake (ID Club)
+
+Clients can send their own report from their phone, no login needed:
+
+1. On a client's page, click **Create client link** and text it to them.
+   The link works once and expires after 7 days.
+2. The client opens ID Club, taps **Copy HTML** on their report, opens the
+   link and taps **Paste my report** (or uploads a saved file), ticks the
+   permission box and sends it.
+3. The report is checked (must mention a bureau), compressed in the
+   browser, and stored encrypted (AES-256-GCM). It is never rendered.
+4. On the client's page: **Read report & build plan** runs the normal
+   Claude analysis (bank statements optional here), **Download to Mac**
+   saves the HTML for the 02_Clients folder, **Remove now** deletes it.
+5. Raw reports are removed automatically 24 hours after download, or after
+   14 days if never downloaded. Only a non-sensitive summary (bureaus
+   found, size, dates) stays. Every step is in the audit log.
+
 ## Deploying (getting a real, permanent URL)
 
 Running it locally only gets you `localhost` — fine for testing, not for
