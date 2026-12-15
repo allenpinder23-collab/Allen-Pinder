@@ -1,8 +1,6 @@
 import { prisma } from "./db";
-import { decryptString, generateToken, sha256Hex } from "./crypto";
+import { decryptString } from "./crypto";
 
-/** How long a client intake link stays usable. */
-export const INTAKE_LINK_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 /** Raw report is removed this long after the advisor downloads it. */
 export const PURGE_AFTER_DOWNLOAD_MS = 24 * 60 * 60 * 1000; // 1 day
 /** Raw report is removed this long after submission even if never downloaded. */
@@ -14,44 +12,6 @@ export const MAX_REPORT_BYTES = 25 * 1024 * 1024;
 export const MAX_UPLOAD_BYTES = 4 * 1024 * 1024;
 
 const BUREAUS = ["TransUnion", "Experian", "Equifax"] as const;
-
-/** Creates a single-use intake link for a client. Returns the raw token (shown once). */
-export async function createIntakeLink(clientId: string, createdById: string) {
-  const token = generateToken(32);
-  const link = await prisma.intakeLink.create({
-    data: {
-      clientId,
-      createdById,
-      tokenHash: sha256Hex(token),
-      expiresAt: new Date(Date.now() + INTAKE_LINK_TTL_MS),
-    },
-  });
-  return { token, link };
-}
-
-export type IntakeLinkState =
-  | { ok: true; link: { id: string; clientId: string; clientFirstName: string } }
-  | { ok: false; reason: "not_found" | "expired" | "used" };
-
-/** Looks up an intake link by its raw token without revealing anything sensitive. */
-export async function findIntakeLink(token: string): Promise<IntakeLinkState> {
-  if (!/^[a-f0-9]{64}$/.test(token)) return { ok: false, reason: "not_found" };
-  const link = await prisma.intakeLink.findUnique({
-    where: { tokenHash: sha256Hex(token) },
-    include: { client: { select: { fullName: true } } },
-  });
-  if (!link) return { ok: false, reason: "not_found" };
-  if (link.usedAt) return { ok: false, reason: "used" };
-  if (link.expiresAt < new Date()) return { ok: false, reason: "expired" };
-  return {
-    ok: true,
-    link: {
-      id: link.id,
-      clientId: link.clientId,
-      clientFirstName: link.client.fullName.trim().split(/\s+/)[0] ?? "",
-    },
-  };
-}
 
 const NAMED_ENTITIES: Record<string, string> = {
   amp: "&",
@@ -173,7 +133,7 @@ export async function purgeSubmission(id: string): Promise<void> {
 
 /**
  * Removes raw reports that were downloaded more than a day ago, or never
- * downloaded within 14 days. Called whenever submissions are listed or
+ * downloaded within 14 days, and bank statement text older than 14 days. Called whenever submissions are listed or
  * received, so it runs without a separate scheduler.
  */
 export async function purgeStaleSubmissions(now = new Date()): Promise<number> {
@@ -186,6 +146,11 @@ export async function purgeStaleSubmissions(now = new Date()): Promise<number> {
       ],
     },
     data: { encryptedHtml: null, iv: null, authTag: null, purgedAt: now },
+  });
+  // Bank statement text uploaded with the questionnaire follows the same 14-day limit.
+  await prisma.clientJourney.updateMany({
+    where: { statementsAt: { lt: new Date(now.getTime() - PURGE_IF_NOT_DOWNLOADED_MS) }, statementsEnc: { not: null } },
+    data: { statementsEnc: null, statementsIv: null, statementsTag: null },
   });
   return result.count;
 }

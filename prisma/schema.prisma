@@ -34,7 +34,7 @@ model User {
   createdAt           DateTime  @default(now())
 
   sessions       Session[]
-  intakeLinks    IntakeLink[]
+  journeys       ClientJourney[]
   clientsCreated Client[]   @relation("ClientCreatedBy")
   plansGenerated Plan[]     @relation("PlanGeneratedBy")
   auditLogs      AuditLog[]
@@ -65,7 +65,7 @@ model Client {
   createdBy   User   @relation("ClientCreatedBy", fields: [createdById], references: [id])
 
   plans       Plan[]
-  intakeLinks IntakeLink[]
+  journeys    ClientJourney[]
   intakeSubs  CreditReportSubmission[]
 
   @@index([createdById])
@@ -111,10 +111,11 @@ model AuditLog {
   @@index([action])
 }
 
-// A private, single-use link an advisor sends a client so the client can
-// paste (or upload) the HTML of their own credit report from their phone.
-// Only the SHA-256 hash of the token is stored.
-model IntakeLink {
+// A client's private journey page (one link for the whole process): sign up
+// for ID Club, send the credit report, freeze the smaller files, answer the
+// goal questionnaire, then see the plan once the advisor approves it.
+// Only the SHA-256 hash of the link token is stored.
+model ClientJourney {
   id          String    @id @default(cuid())
   clientId    String
   client      Client    @relation(fields: [clientId], references: [id], onDelete: Cascade)
@@ -122,8 +123,39 @@ model IntakeLink {
   createdBy   User      @relation(fields: [createdById], references: [id])
   tokenHash   String    @unique
   expiresAt   DateTime
-  usedAt      DateTime?
+  revokedAt   DateTime?
   createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  idClubAt    DateTime?
+  // JSON array of freeze ids the client ticked off (no personal data).
+  freezesDone String    @default("[]")
+
+  // Goal track (home | car | business). Full answers are encrypted below.
+  goal             String?
+  answersEnc       String?
+  answersIv        String?
+  answersTag       String?
+  questionnaireAt  DateTime?
+
+  // Optional bank statements: extracted text only, encrypted, auto-removed.
+  statementsEnc    String?
+  statementsIv     String?
+  statementsTag    String?
+  statementsAt     DateTime?
+
+  // none | building | ready_for_review | approved | failed
+  planStatus       String    @default("none")
+  planError        String?
+  planId           String?
+  // Resource list found for this client (encrypted JSON; includes the advisor's picks).
+  resourcesEnc     String?
+  resourcesIv      String?
+  resourcesTag     String?
+  approvedAt       DateTime?
+  approvedById     String?
+  // JSON array of plan action ids the client ticked off.
+  actionsDone      String    @default("[]")
 
   submissions CreditReportSubmission[]
 
@@ -134,11 +166,11 @@ model IntakeLink {
 // only until the advisor downloads it to the office Mac, then removed. Rows
 // that are never pulled are purged automatically (see src/lib/intake.ts).
 model CreditReportSubmission {
-  id           String     @id @default(cuid())
+  id           String        @id @default(cuid())
   clientId     String
-  client       Client     @relation(fields: [clientId], references: [id], onDelete: Cascade)
-  intakeLinkId String
-  intakeLink   IntakeLink @relation(fields: [intakeLinkId], references: [id], onDelete: Cascade)
+  client       Client        @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  journeyId    String
+  journey      ClientJourney @relation(fields: [journeyId], references: [id], onDelete: Cascade)
 
   // Null once the raw report has been removed from the server.
   encryptedHtml String?
@@ -147,11 +179,12 @@ model CreditReportSubmission {
 
   source       String    // "paste" | "upload"
   byteSize     Int
-  // Non-sensitive summary shown in lists (bureaus found, account count).
+  // Non-sensitive summary shown in lists (bureaus found, text length).
   summary      String?
   submittedAt  DateTime  @default(now())
   downloadedAt DateTime?
   purgedAt     DateTime?
 
   @@index([clientId])
+  @@index([journeyId])
 }

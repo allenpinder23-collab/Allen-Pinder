@@ -167,23 +167,36 @@ Open http://localhost:3000 — you'll land on `/login`.
 Sign in as an admin and go to `/settings/users` to create additional
 advisor or admin accounts. There's no self-service signup by design.
 
-## Client credit report intake (ID Club)
+## Client journey page (ID Club report, freezes, goal, plan)
 
-Clients can send their own report from their phone, no login needed:
+Each client gets one private page, texted to them, that walks them through:
 
-1. On a client's page, click **Create client link** and text it to them.
-   The link works once and expires after 7 days.
-2. The client opens ID Club, taps **Copy HTML** on their report, opens the
-   link and taps **Paste my report** (or uploads a saved file), ticks the
-   permission box and sends it.
-3. The report is checked (must mention a bureau), compressed in the
-   browser, and stored encrypted (AES-256-GCM). It is never rendered.
-4. On the client's page: **Read report & build plan** runs the normal
-   Claude analysis (bank statements optional here), **Download to Mac**
-   saves the HTML for the 02_Clients folder, **Remove now** deletes it.
-5. Raw reports are removed automatically 24 hours after download, or after
-   14 days if never downloaded. Only a non-sensitive summary (bureaus
-   found, size, dates) stays. Every step is in the audit log.
+1. **Sign up for ID Club** (Allen's link).
+2. **Send their credit report**: in ID Club they tap **Copy HTML**, then
+   **Paste my report** on their page (or upload a saved file) and tick the
+   permission box. The report is checked, compressed in the browser and
+   stored encrypted (AES-256-GCM). It is never rendered.
+3. **Freeze the 5 smaller files** (LexisNexis, Innovis, ChexSystems, NCTUE,
+   Clarity) with tick-offs.
+4. **Goal questions**: Home, Car or Business, plus location, income,
+   timeline and goal details; optional bank statement PDFs.
+5. **Their plan**, once the advisor approves it: score range, what helps and
+   hurts, items being worked on, a 6-month plan they can tick off, a money
+   plan (if statements were sent), and local tools and programs.
+
+After step 4 the app builds the plan in the background (the existing Claude
+analysis, aimed at their goal) and runs a resource search with Claude web
+search on official sites only (`src/lib/resources.ts`, funding-finder rules).
+On the client's page in the app the advisor sees progress, the report
+(download to Mac / remove), the goal answers, the plan, and the resources
+with tick boxes, then presses **Approve and show to client**.
+
+- Links last 6 months; **New link** or **Turn off link** ends the old one.
+- Raw reports are removed 24 hours after download, or after 14 days if
+  never downloaded; bank statement text after 14 days.
+- Client-facing text drops any points target, guarantee or "credit repair"
+  wording. Every step is in the audit log.
+- Costs once live: one plan build plus one web search run per client.
 
 ## Deploying (getting a real, permanent URL)
 

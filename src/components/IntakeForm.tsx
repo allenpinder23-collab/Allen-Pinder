@@ -28,7 +28,15 @@ async function gzip(content: string): Promise<{ blob: Blob; encoding: "gzip" | "
   }
 }
 
-export default function IntakeForm({ token, firstName }: { token: string; firstName: string }) {
+export default function IntakeForm({
+  endpoint,
+  firstName,
+  onDone,
+}: {
+  endpoint: string;
+  firstName: string;
+  onDone?: () => void;
+}) {
   const [report, setReport] = useState<Report | null>(null);
   const [consent, setConsent] = useState(false);
   const [status, setStatus] = useState<"idle" | "sending" | "done">("idle");
@@ -89,11 +97,12 @@ export default function IntakeForm({ token, firstName }: { token: string; firstN
       form.append("encoding", encoding);
       form.append("source", report.source);
       form.append("consent", "yes");
-      const res = await fetch(`/api/intake/${token}`, { method: "POST", body: form });
+      const res = await fetch(endpoint, { method: "POST", body: form });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || "Something went wrong. Please try again.");
       setStatus("done");
       setReport(null);
+      onDone?.();
     } catch (err) {
       setStatus("idle");
       setError(err instanceof Error ? err.message : "Something went wrong. Please try again.");
@@ -108,8 +117,7 @@ export default function IntakeForm({ token, firstName }: { token: string; firstN
         </div>
         <h2 className="mt-3 text-lg font-semibold">Got it, thank you{firstName ? `, ${firstName}` : ""}!</h2>
         <p className="mt-2 text-sm text-slate-600">
-          Your report is safely with us. Your advisor will review it and reach out with next steps.
-          You can close this page.
+          Your report is safely with us. Keep going with the next step below.
         </p>
       </div>
     );
@@ -118,7 +126,7 @@ export default function IntakeForm({ token, firstName }: { token: string; firstN
   return (
     <div className="space-y-5">
       <p className="text-sm text-slate-700">
-        {firstName ? `Hi ${firstName}! ` : ""}This takes about a minute.
+        {firstName ? `${firstName}, this` : "This"} takes about a minute.
       </p>
 
       <ol className="space-y-3 text-sm text-slate-800">

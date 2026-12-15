@@ -4,9 +4,20 @@ import { prisma } from "@/lib/db";
 import PageHeader from "@/components/PageHeader";
 import StatusBadge from "@/components/StatusBadge";
 import ClientStatusControl from "@/components/ClientStatusControl";
-import IntakePanel from "@/components/IntakePanel";
+import JourneyPanel, { type JourneyRow } from "@/components/JourneyPanel";
 import { formatCurrency, formatDate } from "@/lib/format";
 import { parseSummary, purgeStaleSubmissions } from "@/lib/intake";
+import {
+  FREEZE_IDS,
+  GOALS,
+  QuestionnaireSchema,
+  type Goal,
+  type ResourceList,
+  decJson,
+  firstName,
+  parseIdList,
+  profileText,
+} from "@/lib/journey";
 
 export default async function ClientDetailPage({
   params,
@@ -24,6 +35,7 @@ export default async function ClientDetailPage({
         orderBy: { createdAt: "desc" },
         include: { generatedBy: { select: { name: true } } },
       },
+      journeys: { where: { revokedAt: null }, orderBy: { createdAt: "desc" }, take: 1 },
       intakeSubs: {
         orderBy: { submittedAt: "desc" },
         take: 10,
@@ -54,6 +66,41 @@ export default async function ClientDetailPage({
     purgedAt: s.purgedAt?.toISOString() ?? null,
   }));
 
+  const j = client.journeys[0];
+  let journey: JourneyRow | null = null;
+  if (j) {
+    const answers = QuestionnaireSchema.safeParse(decJson(j.answersEnc, j.answersIv, j.answersTag));
+    const resources = decJson<ResourceList>(j.resourcesEnc, j.resourcesIv, j.resourcesTag);
+    const freezes = parseIdList(j.freezesDone).length;
+    const reportCount = client.intakeSubs.length;
+    journey = {
+      id: j.id,
+      expiresAt: j.expiresAt.toISOString(),
+      steps: [
+        { label: "ID Club", done: Boolean(j.idClubAt) },
+        { label: "Report sent", done: reportCount > 0 },
+        { label: "Freezes", done: freezes === FREEZE_IDS.length, detail: `${freezes} of ${FREEZE_IDS.length}` },
+        { label: "Goal questions", done: Boolean(j.questionnaireAt), detail: j.goal ? GOALS[j.goal as Goal] : undefined },
+        { label: "Plan approved", done: j.planStatus === "approved" },
+      ],
+      profile: answers.success ? profileText(answers.data) + (j.statementsAt ? "\nBank statements: sent" : "") : null,
+      planStatus: j.planStatus,
+      planError: j.planError,
+      planId: j.planId,
+      resources:
+        resources?.resources.map((r) => ({
+          id: r.id,
+          title: r.title,
+          provider: r.provider,
+          scope: r.scope,
+          url: r.url,
+          whyItFits: r.whyItFits,
+          include: r.include,
+        })) ?? [],
+      droppedNote: resources?.droppedNote ?? null,
+    };
+  }
+
   return (
     <>
       <PageHeader
@@ -73,9 +120,11 @@ export default async function ClientDetailPage({
       />
 
       <div className="flex-1 space-y-6 px-6 py-6 md:px-8">
-        <IntakePanel
+        <JourneyPanel
+          key={j ? `${j.id}-${j.planStatus}` : "none"}
           clientId={client.id}
-          clientFirstName={client.fullName.trim().split(/\s+/)[0] ?? ""}
+          clientFirstName={firstName(client.fullName)}
+          journey={journey}
           submissions={submissions}
         />
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
