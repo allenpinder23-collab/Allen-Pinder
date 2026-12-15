@@ -4,6 +4,7 @@ import { checkApiAuth, logAudit } from "@/lib/auth";
 import { extractPdfText } from "@/lib/pdfParse";
 import { generateClientPlan } from "@/lib/claude";
 import { encryptString } from "@/lib/crypto";
+import { checkReport, readSubmissionHtml } from "@/lib/intake";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -29,10 +30,13 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     return NextResponse.json({ error: "Expected multipart/form-data." }, { status: 400 });
   }
 
+  // The credit report comes either from an uploaded PDF or from a report the
+  // client sent through their intake link (submissionId).
   const creditReportFile = formData.get("creditReport");
-  if (!(creditReportFile instanceof File)) {
+  const submissionId = formData.get("submissionId");
+  if (!(creditReportFile instanceof File) && typeof submissionId !== "string") {
     return NextResponse.json(
-      { error: "A credit report PDF is required (field: creditReport)." },
+      { error: "A credit report is required (field: creditReport or submissionId)." },
       { status: 400 }
     );
   }
@@ -41,7 +45,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     .getAll("bankStatements")
     .filter((f): f is File => f instanceof File);
 
-  if (statementFiles.length === 0) {
+  // Bank statements are required with a PDF upload; with a client-sent report
+  // they are optional, so a plan can start from the credit report alone.
+  if (statementFiles.length === 0 && typeof submissionId !== "string") {
     return NextResponse.json(
       { error: "At least one bank statement PDF is required (field: bankStatements)." },
       { status: 400 }
@@ -54,8 +60,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     );
   }
 
-  const allFiles = [creditReportFile, ...statementFiles];
-  for (const f of allFiles) {
+  const pdfFiles = creditReportFile instanceof File ? [creditReportFile, ...statementFiles] : statementFiles;
+  for (const f of pdfFiles) {
     if (f.size > MAX_FILE_BYTES) {
       return NextResponse.json({ error: `File "${f.name}" exceeds the 20MB limit.` }, { status: 400 });
     }
@@ -65,15 +71,31 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   }
 
   try {
-    const [creditReportText, ...bankStatementTexts] = await Promise.all(
-      allFiles.map(async (f) => extractPdfText(Buffer.from(await f.arrayBuffer())))
+    let creditReportText: string;
+    if (creditReportFile instanceof File) {
+      creditReportText = await extractPdfText(Buffer.from(await creditReportFile.arrayBuffer()));
+    } else {
+      const sub = await prisma.creditReportSubmission.findFirst({
+        where: { id: submissionId as string, clientId: client.id },
+      });
+      const html = sub ? readSubmissionHtml(sub) : null;
+      if (!html) {
+        return NextResponse.json(
+          { error: "That report is no longer on the server. Send the client a new link." },
+          { status: 410 }
+        );
+      }
+      creditReportText = checkReport(html).text;
+    }
+    const bankStatementTexts = await Promise.all(
+      statementFiles.map(async (f) => extractPdfText(Buffer.from(await f.arrayBuffer())))
     );
 
     if (!creditReportText || creditReportText.length < 50) {
       return NextResponse.json(
         {
           error:
-            "Couldn't extract readable text from the credit report PDF. It may be a scanned image — please upload a text-based PDF export.",
+            "Couldn't extract readable text from the credit report. If it's a PDF it may be a scanned image; please upload a text-based export.",
         },
         { status: 422 }
       );

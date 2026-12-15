@@ -167,6 +167,63 @@ Open http://localhost:3000 — you'll land on `/login`.
 Sign in as an admin and go to `/settings/users` to create additional
 advisor or admin accounts. There's no self-service signup by design.
 
+## Client journey page (screen by screen: report, freezes, Snapshot, portal)
+
+Each client gets one private page (link lasts 6 months), texted to them.
+Its job is to **collect** and to **deliver**; the work happens in the PPG
+back office. Screens, with a transition between each:
+
+1. **Your report**: sign up for ID Club, tap **Copy HTML**, paste it in the
+   box on the same screen, tick the permission box. Stored encrypted
+   (AES-256-GCM), never rendered.
+2. **Protect** (optional): freeze LexisNexis, Innovis, ChexSystems, NCTUE,
+   Clarity. All, some or none; **Skip for now** moves on.
+3. **Snapshot**: the 7-question Loan-Readiness Snapshot from
+   pinderspg.com (same scoring), then goal and location details.
+4. **Portal**: Letters (download PDFs), Recap and advice, Credit report,
+   My plan, Resources, and **Send new report** for the next round.
+
+### Round flow
+
+1. Client sends a report. It waits, encrypted, for pickup.
+2. The PPG back office picks it up (`GET /api/pipeline/reports`, then
+   `GET /api/pipeline/reports/{id}`), files it in the client's private
+   folder, writes the dispute letters and plan, and hands them back:
+   `POST /api/pipeline/journeys/{journeyId}/deliverables` (multipart
+   `files` = PDFs, `kind` = letter) and
+   `POST /api/pipeline/journeys/{journeyId}/plan` (JSON `{plan, resources}`).
+   All pipeline calls need `Authorization: Bearer $PPG_PIPELINE_KEY`.
+   The server deletes its copy of the report 24 hours after pickup.
+3. Allen reviews on the client's page in the app: **Read**, then
+   **Approve for client** on each letter, and **Approve and show to client**
+   for the plan. Nothing reaches the client before that.
+4. The client downloads, signs and mails the letters. After the bureaus
+   answer, they paste a fresh report under **Send new report**; a report
+   sent after a round's letters were released starts the next round.
+
+Allen can also upload letter PDFs by hand on the client page (same approval).
+
+- **Needs you** (`/queue`, first item in the menu): every letter and plan
+  waiting for Allen's OK, failed builds, reports not picked up after a day,
+  late next-round reports, links about to expire, and where each client is.
+- **Mailed tracking**: on the Letters tab the client ticks "I mailed my round
+  N letters"; the portal then shows the date to send the next report (35 days
+  later) and Allen sees "client mailed" on the client page.
+- **Approved plans are frozen**: approving saves exactly what the client sees.
+  A newer plan (round 2) waits for review while the client keeps seeing the
+  last approved one.
+- **Back-office helper**: `APP_URL=… PPG_PIPELINE_KEY=… npm run back-office --
+  list | pickup <id> <dir> | letters <journeyId> <round> <pdfs…> | plan <journeyId> <plan.json>`.
+- **Tests**: `npm test` (Snapshot scoring, rounds, client-safe text, pipeline key).
+The built-in Claude plan build is off by default; set `JOURNEY_AUTO_PLAN=1`
+to turn it back on (the advisor's **Build plan with Claude here** button
+works either way).
+
+- **New link** or **Turn off link** ends the old link.
+- Raw reports are removed 24 hours after pickup or download, or after 14 days.
+- Client-facing text drops any points target, guarantee or "credit repair"
+  wording. Every step is in the audit log.
+
 ## Deploying (getting a real, permanent URL)
 
 Running it locally only gets you `localhost` — fine for testing, not for

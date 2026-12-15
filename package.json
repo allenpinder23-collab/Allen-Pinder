@@ -10,7 +10,9 @@
     "db:seed": "tsx prisma/seed.ts",
     "db:migrate": "prisma migrate dev",
     "db:studio": "prisma studio",
-    "quickstart": "bash scripts/quickstart.sh"
+    "quickstart": "bash scripts/quickstart.sh",
+    "back-office": "node scripts/back-office.mjs",
+    "test": "tsx --test tests/*.test.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

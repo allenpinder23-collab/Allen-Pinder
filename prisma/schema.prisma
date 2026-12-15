@@ -34,6 +34,7 @@ model User {
   createdAt           DateTime  @default(now())
 
   sessions       Session[]
+  journeys       ClientJourney[]
   clientsCreated Client[]   @relation("ClientCreatedBy")
   plansGenerated Plan[]     @relation("PlanGeneratedBy")
   auditLogs      AuditLog[]
@@ -63,7 +64,9 @@ model Client {
   createdById String
   createdBy   User   @relation("ClientCreatedBy", fields: [createdById], references: [id])
 
-  plans Plan[]
+  plans       Plan[]
+  journeys    ClientJourney[]
+  intakeSubs  CreditReportSubmission[]
 
   @@index([createdById])
 }
@@ -106,4 +109,121 @@ model AuditLog {
 
   @@index([userId])
   @@index([action])
+}
+
+// A client's private journey page (one link for the whole process): sign up
+// for ID Club, send the credit report, freeze the smaller files, answer the
+// goal questionnaire, then see the plan once the advisor approves it.
+// Only the SHA-256 hash of the link token is stored.
+model ClientJourney {
+  id          String    @id @default(cuid())
+  clientId    String
+  client      Client    @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  createdById String
+  createdBy   User      @relation(fields: [createdById], references: [id])
+  tokenHash   String    @unique
+  expiresAt   DateTime
+  revokedAt   DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  idClubAt    DateTime?
+  // JSON array of freeze ids the client ticked off (no personal data).
+  freezesDone String    @default("[]")
+  // Set when the client finishes or skips the optional freeze screen.
+  freezeStepAt DateTime?
+  // Dispute round. Goes up when the client sends a new report after a round's letters were released.
+  round        Int       @default(1)
+  // JSON object: round number -> ISO date the client said they mailed that round's letters.
+  mailedRounds String    @default("{}")
+  deliverables JourneyDeliverable[]
+
+  // Goal track (home | car | business). Full answers are encrypted below.
+  goal             String?
+  answersEnc       String?
+  answersIv        String?
+  answersTag       String?
+  questionnaireAt  DateTime?
+
+  // Optional bank statements: extracted text only, encrypted, auto-removed.
+  statementsEnc    String?
+  statementsIv     String?
+  statementsTag    String?
+  statementsAt     DateTime?
+
+  // none | building | ready_for_review | approved | failed
+  planStatus       String    @default("none")
+  planError        String?
+  planId           String?
+  // What the client sees: the last approved plan, saved as the client view (encrypted).
+  // A newer plan waiting for review doesn't replace it until approved.
+  livePlanId       String?
+  liveViewEnc      String?
+  liveViewIv       String?
+  liveViewTag      String?
+  // Resource list found for this client (encrypted JSON; includes the advisor's picks).
+  resourcesEnc     String?
+  resourcesIv      String?
+  resourcesTag     String?
+  approvedAt       DateTime?
+  approvedById     String?
+  // JSON array of plan action ids the client ticked off.
+  actionsDone      String    @default("[]")
+
+  submissions CreditReportSubmission[]
+
+  @@index([clientId])
+}
+
+// The raw report HTML a client submitted, encrypted (AES-256-GCM). It is held
+// only until the advisor downloads it to the office Mac, then removed. Rows
+// that are never pulled are purged automatically (see src/lib/intake.ts).
+model CreditReportSubmission {
+  id           String        @id @default(cuid())
+  clientId     String
+  client       Client        @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  journeyId    String
+  journey      ClientJourney @relation(fields: [journeyId], references: [id], onDelete: Cascade)
+
+  // Null once the raw report has been removed from the server.
+  encryptedHtml String?
+  iv            String?
+  authTag       String?
+
+  source       String    // "paste" | "upload"
+  byteSize     Int
+  round        Int       @default(1)
+  // Non-sensitive summary shown in lists (bureaus found, text length).
+  summary      String?
+  submittedAt  DateTime  @default(now())
+  downloadedAt DateTime?
+  purgedAt     DateTime?
+
+  @@index([clientId])
+  @@index([journeyId])
+}
+
+// Letters and documents made for the client (by the PPG project or the advisor).
+// Held encrypted; the client sees one only after the advisor approves it.
+model JourneyDeliverable {
+  id           String        @id @default(cuid())
+  journeyId    String
+  journey      ClientJourney @relation(fields: [journeyId], references: [id], onDelete: Cascade)
+  round        Int
+  kind         String        // "letter" | "document"
+  title        String
+  fileName     String
+  byteSize     Int
+  dataEnc      String
+  dataIv       String
+  dataTag      String
+  // pending | approved | hidden
+  status       String        @default("pending")
+  source       String        // "pipeline" | "advisor"
+  createdAt    DateTime      @default(now())
+  approvedAt   DateTime?
+  approvedById String?
+  clientDownloadedAt DateTime?
+
+  @@index([journeyId])
 }

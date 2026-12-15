@@ -54,6 +54,8 @@ export interface AnalyzeInput {
   clientName?: string;
   creditReportText: string;
   bankStatementTexts: string[];
+  /** The client's goal questionnaire, in plain English (client journey only). */
+  clientProfile?: string;
 }
 
 const TOOL_NAME = "emit_client_plan";
@@ -80,8 +82,14 @@ export async function generateClientPlan(
 
   const userContent = [
     input.clientName ? `Client name: ${input.clientName}` : null,
+    input.clientProfile
+      ? `--- CLIENT GOAL AND PROFILE (from the client's questionnaire) ---\n${input.clientProfile}\n\nThis plan will be shown to the client on their personal page after the advisor approves it. Aim the six-month plan at the goal above (home, car or business funding) and the client's timeline, using lender and program thresholds that apply to that goal. In client-facing text (executiveSummary, creditFactors, negativeItems.strategyNotes, sixMonthPlan) write in plain, encouraging language at about an 8th-grade level, never state a target number of points or promise any result or timing, and never use the words "credit repair".`
+      : null,
     `Standard disclaimers to include verbatim (you may add more, do not remove these):\n${STANDARD_DISCLAIMERS.map((d) => `- ${d}`).join("\n")}`,
-    `\n--- CREDIT REPORT (extracted text) ---\n${truncate(input.creditReportText, 60000)}`,
+    `\n--- CREDIT REPORT (extracted text) ---\n${truncate(input.creditReportText, 150000)}`,
+    input.bankStatementTexts.length === 0
+      ? "\n--- BANK STATEMENTS ---\nNone provided yet. Build the budget sections from what the credit report shows, mark figures as estimates, and note in riskFlags that bank statements are still needed."
+      : null,
     ...input.bankStatementTexts.map(
       (t, i) =>
         `\n--- BANK STATEMENT ${i + 1} (extracted text) ---\n${truncate(t, 40000)}`
