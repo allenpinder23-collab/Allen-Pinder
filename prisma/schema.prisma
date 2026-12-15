@@ -132,6 +132,9 @@ model ClientJourney {
   freezesDone String    @default("[]")
   // Set when the client finishes or skips the optional freeze screen.
   freezeStepAt DateTime?
+  // Dispute round. Goes up when the client sends a new report after a round's letters were released.
+  round        Int       @default(1)
+  deliverables JourneyDeliverable[]
 
   // Goal track (home | car | business). Full answers are encrypted below.
   goal             String?
@@ -181,6 +184,7 @@ model CreditReportSubmission {
 
   source       String    // "paste" | "upload"
   byteSize     Int
+  round        Int       @default(1)
   // Non-sensitive summary shown in lists (bureaus found, text length).
   summary      String?
   submittedAt  DateTime  @default(now())
@@ -188,5 +192,30 @@ model CreditReportSubmission {
   purgedAt     DateTime?
 
   @@index([clientId])
+  @@index([journeyId])
+}
+
+// Letters and documents made for the client (by the PPG project or the advisor).
+// Held encrypted; the client sees one only after the advisor approves it.
+model JourneyDeliverable {
+  id           String        @id @default(cuid())
+  journeyId    String
+  journey      ClientJourney @relation(fields: [journeyId], references: [id], onDelete: Cascade)
+  round        Int
+  kind         String        // "letter" | "document"
+  title        String
+  fileName     String
+  byteSize     Int
+  dataEnc      String
+  dataIv       String
+  dataTag      String
+  // pending | approved | hidden
+  status       String        @default("pending")
+  source       String        // "pipeline" | "advisor"
+  createdAt    DateTime      @default(now())
+  approvedAt   DateTime?
+  approvedById String?
+  clientDownloadedAt DateTime?
+
   @@index([journeyId])
 }

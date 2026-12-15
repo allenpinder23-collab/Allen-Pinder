@@ -52,7 +52,11 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ tok
 
   const a = encJson(answers.data);
   const s = statementTexts.length ? encJson(statementTexts) : null;
-  const hasReport = (await prisma.creditReportSubmission.count({ where: { journeyId: journey.id, purgedAt: null } })) > 0;
+  // By default this page only collects: the PPG back office builds the plan and hands it back.
+  // JOURNEY_AUTO_PLAN=1 turns the built-in Claude plan build back on.
+  const autoPlan = process.env.JOURNEY_AUTO_PLAN === "1";
+  const hasReport =
+    autoPlan && (await prisma.creditReportSubmission.count({ where: { journeyId: journey.id, purgedAt: null } })) > 0;
 
   await prisma.clientJourney.update({
     where: { id: journey.id },

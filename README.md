@@ -169,34 +169,47 @@ advisor or admin accounts. There's no self-service signup by design.
 
 ## Client journey page (screen by screen: report, freezes, Snapshot, portal)
 
-Each client gets one private page, texted to them, that walks them through:
+Each client gets one private page (link lasts 6 months), texted to them.
+Its job is to **collect** and to **deliver**; the work happens in the PPG
+back office. Screens, with a transition between each:
 
-1. **Sign up for ID Club** (Allen's link).
-2. **Send their credit report**: in ID Club they tap **Copy HTML**, then
-   **Paste my report** on their page (or upload a saved file) and tick the
-   permission box. The report is checked, compressed in the browser and
-   stored encrypted (AES-256-GCM). It is never rendered.
-3. **Freeze the 5 smaller files** (LexisNexis, Innovis, ChexSystems, NCTUE,
-   Clarity) with tick-offs.
-4. **Goal questions**: Home, Car or Business, plus location, income,
-   timeline and goal details; optional bank statement PDFs.
-5. **Their plan**, once the advisor approves it: score range, what helps and
-   hurts, items being worked on, a 6-month plan they can tick off, a money
-   plan (if statements were sent), and local tools and programs.
+1. **Your report**: sign up for ID Club, tap **Copy HTML**, paste it in the
+   box on the same screen, tick the permission box. Stored encrypted
+   (AES-256-GCM), never rendered.
+2. **Protect** (optional): freeze LexisNexis, Innovis, ChexSystems, NCTUE,
+   Clarity. All, some or none; **Skip for now** moves on.
+3. **Snapshot**: the 7-question Loan-Readiness Snapshot from
+   pinderspg.com (same scoring), then goal and location details.
+4. **Portal**: Letters (download PDFs), Recap and advice, Credit report,
+   My plan, Resources, and **Send new report** for the next round.
 
-After step 4 the app builds the plan in the background (the existing Claude
-analysis, aimed at their goal) and runs a resource search with Claude web
-search on official sites only (`src/lib/resources.ts`, funding-finder rules).
-On the client's page in the app the advisor sees progress, the report
-(download to Mac / remove), the goal answers, the plan, and the resources
-with tick boxes, then presses **Approve and show to client**.
+### Round flow
 
-- Links last 6 months; **New link** or **Turn off link** ends the old one.
-- Raw reports are removed 24 hours after download, or after 14 days if
-  never downloaded; bank statement text after 14 days.
+1. Client sends a report. It waits, encrypted, for pickup.
+2. The PPG back office picks it up (`GET /api/pipeline/reports`, then
+   `GET /api/pipeline/reports/{id}`), files it in the client's private
+   folder, writes the dispute letters and plan, and hands them back:
+   `POST /api/pipeline/journeys/{journeyId}/deliverables` (multipart
+   `files` = PDFs, `kind` = letter) and
+   `POST /api/pipeline/journeys/{journeyId}/plan` (JSON `{plan, resources}`).
+   All pipeline calls need `Authorization: Bearer $PPG_PIPELINE_KEY`.
+   The server deletes its copy of the report 24 hours after pickup.
+3. Allen reviews on the client's page in the app: **Read**, then
+   **Approve for client** on each letter, and **Approve and show to client**
+   for the plan. Nothing reaches the client before that.
+4. The client downloads, signs and mails the letters. After the bureaus
+   answer, they paste a fresh report under **Send new report**; a report
+   sent after a round's letters were released starts the next round.
+
+Allen can also upload letter PDFs by hand on the client page (same approval).
+The built-in Claude plan build is off by default; set `JOURNEY_AUTO_PLAN=1`
+to turn it back on (the advisor's **Build plan with Claude here** button
+works either way).
+
+- **New link** or **Turn off link** ends the old link.
+- Raw reports are removed 24 hours after pickup or download, or after 14 days.
 - Client-facing text drops any points target, guarantee or "credit repair"
   wording. Every step is in the audit log.
-- Costs once live: one plan build plus one web search run per client.
 
 ## Deploying (getting a real, permanent URL)
 

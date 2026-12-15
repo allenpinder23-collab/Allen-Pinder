@@ -1,7 +1,10 @@
 "use client";
 
 import { useState } from "react";
+import IntakeForm from "@/components/IntakeForm";
 import type { ClientPlanView } from "@/lib/planView";
+
+export type PortalLetter = { id: string; title: string; round: number; kind: string; approvedAt: string | null };
 
 const GOLD = "#b8902f";
 
@@ -28,7 +31,7 @@ const RESOURCE_TYPE: Record<string, string> = {
 
 const usd = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
 
-type Tab = "recap" | "report" | "plan" | "resources";
+type Tab = "recap" | "letters" | "report" | "plan" | "resources" | "update";
 
 function Eyebrow({ children }: { children: React.ReactNode }) {
   return (
@@ -45,16 +48,31 @@ function H2({ children }: { children: React.ReactNode }) {
 /** The client's mini portal: recap and advice, their credit report, the 6-month plan, and resources. */
 export default function Portal({
   token,
-  plan,
+  firstName,
+  plan: maybePlan,
+  letters,
+  round,
+  lastReport,
   initialDone,
   goalLabel,
 }: {
   token: string;
-  plan: ClientPlanView;
+  firstName: string;
+  plan: ClientPlanView | null;
+  letters: PortalLetter[];
+  round: number;
+  lastReport: { at: string; round: number } | null;
   initialDone: string[];
   goalLabel: string | null;
 }) {
-  const [tab, setTab] = useState<Tab>("recap");
+  // Without a plan yet, the plan tabs are hidden and an empty plan keeps the code below simple.
+  const plan: ClientPlanView = maybePlan ?? {
+    scoreRange: "", scoreSource: "", summary: "", factors: [], items: [], months: [], budget: null, resources: [], disclaimers: [],
+  };
+  const hasPlan = maybePlan !== null;
+  const [tab, setTab] = useState<Tab>(hasPlan ? "recap" : "letters");
+  const [sentRound, setSentRound] = useState<number | null>(null);
+  const lettersThisRound = letters.some((l) => l.round === round && l.kind === "letter");
   const [done, setDone] = useState<string[]>(initialDone);
   const [month, setMonth] = useState<number>(() => {
     const firstOpen = plan.months.find((m) => m.actions.some((a) => !initialDone.includes(a.id)));
@@ -82,11 +100,19 @@ export default function Portal({
     .slice(0, 3);
 
   const tabs: [Tab, string][] = [
-    ["recap", "Recap"],
-    ["report", "Credit report"],
-    ["plan", "My plan"],
-    ["resources", `Resources${plan.resources.length ? ` (${plan.resources.length})` : ""}`],
+    ...(hasPlan ? ([["recap", "Recap"]] as [Tab, string][]) : []),
+    ["letters", `Letters${letters.length ? ` (${letters.length})` : ""}`],
+    ...(hasPlan
+      ? ([
+          ["report", "Credit report"],
+          ["plan", "My plan"],
+          ["resources", `Resources${plan.resources.length ? ` (${plan.resources.length})` : ""}`],
+        ] as [Tab, string][])
+      : []),
+    ["update", "Send new report"],
   ];
+  const fmtDate = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
+  const rounds = [...new Set(letters.map((l) => l.round))].sort((a, b) => b - a);
 
   return (
     <div>
@@ -315,6 +341,76 @@ export default function Portal({
           </>
         )}
 
+        {tab === "letters" && (
+          <section>
+            <Eyebrow>Your letters</Eyebrow>
+            <H2>Download, sign and mail</H2>
+            {letters.length === 0 ? (
+              <p className="mt-3 text-slate-700">Your advisor is preparing your letters. They&apos;ll show here once they&apos;re checked.</p>
+            ) : (
+              <>
+                <ol className="mt-3 list-decimal space-y-1 pl-5 text-sm text-slate-700">
+                  <li>Download each letter and read it. Tell your advisor if anything is wrong.</li>
+                  <li>Sign it and add a copy of your ID and a proof of address if the letter asks for them.</li>
+                  <li>Mail each one by certified mail with return receipt. Keep copies and the receipts.</li>
+                  <li>Answers usually come in about 30 to 45 days. Then send us your new report from the &quot;Send new report&quot; tab.</li>
+                </ol>
+                {rounds.map((r) => (
+                  <div key={r} className="mt-5">
+                    <p className="text-sm font-semibold uppercase tracking-wide text-slate-500">Round {r}</p>
+                    <ul className="mt-2 space-y-2">
+                      {letters
+                        .filter((l) => l.round === r)
+                        .map((l) => (
+                          <li key={l.id} className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 p-4">
+                            <span>
+                              <span className="block font-semibold text-[#0d2147]">{l.title}</span>
+                              {l.approvedAt && <span className="block text-xs text-slate-500">Ready {fmtDate(l.approvedAt)}</span>}
+                            </span>
+                            <a
+                              href={`/api/journey/${token}/files/${l.id}`}
+                              className="shrink-0 rounded-lg bg-[#0d2147] px-4 py-2 text-sm font-semibold text-white"
+                            >
+                              Download PDF
+                            </a>
+                          </li>
+                        ))}
+                    </ul>
+                  </div>
+                ))}
+              </>
+            )}
+          </section>
+        )}
+
+        {tab === "update" && (
+          <section>
+            <Eyebrow>{lettersThisRound ? `Ready for round ${round + 1}` : `Round ${round}`}</Eyebrow>
+            <H2>Send your updated report</H2>
+            <p className="mt-2 text-slate-700">
+              {lettersThisRound
+                ? "After the bureaus answer your letters (about 30 to 45 days), open ID Club, copy your report again, and paste it here. We'll check what changed and prepare your next round."
+                : "If your report changed or your advisor asked for a fresh copy, paste it here."}
+            </p>
+            {lastReport && (
+              <p className="mt-2 text-sm text-slate-500">
+                Last report received {fmtDate(lastReport.at)} (round {lastReport.round}).
+              </p>
+            )}
+            <div className="mt-4 rounded-2xl border border-slate-200 p-5">
+              {sentRound ? (
+                <p className="text-slate-700">✓ Got it. Your round {sentRound} report is with your advisor.</p>
+              ) : (
+                <IntakeForm
+                  endpoint={`/api/journey/${token}/report`}
+                  firstName={firstName}
+                  onDone={() => setSentRound(lettersThisRound ? round + 1 : round)}
+                />
+              )}
+            </div>
+          </section>
+        )}
+
         {tab === "resources" && (
           <section>
             <Eyebrow>Build what lasts</Eyebrow>
@@ -360,7 +456,7 @@ export default function Portal({
           </section>
         )}
 
-        {plan.disclaimers.length > 0 && (
+        {hasPlan && plan.disclaimers.length > 0 && (
           <section className="rounded-xl bg-slate-50 p-4 text-xs leading-relaxed text-slate-500">
             {plan.disclaimers.map((d, i) => (
               <p key={i} className={i ? "mt-2" : ""}>

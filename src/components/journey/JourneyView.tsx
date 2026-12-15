@@ -6,6 +6,7 @@ import Questionnaire from "@/components/journey/Questionnaire";
 import SnapshotStep from "@/components/journey/SnapshotStep";
 import Portal from "@/components/journey/Portal";
 import type { ClientPlanView } from "@/lib/planView";
+import type { PortalLetter } from "@/components/journey/Portal";
 import { snapshotResult, type Snapshot } from "@/lib/snapshot";
 
 type Freeze = { id: string; name: string; what: string; url: string; contact: string };
@@ -56,6 +57,9 @@ export default function JourneyView({
   freezes,
   initial,
   plan,
+  letters,
+  round,
+  lastReport,
 }: {
   token: string;
   firstName: string;
@@ -63,7 +67,11 @@ export default function JourneyView({
   freezes: Freeze[];
   initial: Initial;
   plan: ClientPlanView | null;
+  letters: PortalLetter[];
+  round: number;
+  lastReport: { at: string; round: number } | null;
 }) {
+  const portalReady = plan !== null || letters.length > 0;
   const [idClubDone, setIdClubDone] = useState(initial.idClubDone);
   const [reportSent, setReportSent] = useState(initial.reportSent);
   const [freezesDone, setFreezesDone] = useState<string[]>(initial.freezesDone);
@@ -120,7 +128,7 @@ export default function JourneyView({
       {/* Step rail */}
       <ol className="mt-5 grid grid-cols-4 gap-2" aria-label="Your steps">
         {SCREENS.map((label, i) => {
-          const isDone = i < 3 ? reached[i + 1] : plan !== null;
+          const isDone = i < 3 ? reached[i + 1] : portalReady;
           const can = reached[i];
           return (
             <li key={label}>
@@ -364,13 +372,24 @@ export default function JourneyView({
 
         {/* SCREEN 4: the client's mini portal */}
         {screen === 3 &&
-          (plan ? (
+          (portalReady ? (
             <section>
               <Eyebrow>Your portal</Eyebrow>
               <Title>Welcome back, {firstName}</Title>
-              <p className="mt-3 text-lg text-slate-600">Your recap, your credit report, your plan and your resources, all in one place.</p>
+              <p className="mt-3 text-lg text-slate-600">
+                {plan ? "Your recap, letters, credit report, plan and resources, all in one place." : "Your letters are ready. Your full plan shows here once it's done."}
+              </p>
               <div className="mt-4">
-                <Portal token={token} plan={plan} initialDone={initial.actionsDone} goalLabel={goal ? GOAL_LABEL[goal] : initial.goalLabel} />
+                <Portal
+                  token={token}
+                  firstName={firstName}
+                  plan={plan}
+                  letters={letters}
+                  round={round}
+                  lastReport={lastReport}
+                  initialDone={initial.actionsDone}
+                  goalLabel={goal ? GOAL_LABEL[goal] : initial.goalLabel}
+                />
               </div>
             </section>
           ) : (

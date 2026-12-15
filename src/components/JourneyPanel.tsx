@@ -13,6 +13,18 @@ export interface IntakeSubmissionRow {
   held: boolean;
   downloadedAt: string | null;
   purgedAt: string | null;
+  round: number;
+}
+
+export interface DeliverableRow {
+  id: string;
+  title: string;
+  round: number;
+  kind: string;
+  status: string;
+  source: string;
+  createdAt: string;
+  clientDownloadedAt: string | null;
 }
 
 export interface JourneyRow {
@@ -20,6 +32,8 @@ export interface JourneyRow {
   expiresAt: string;
   steps: { label: string; done: boolean; detail?: string }[];
   profile: string | null;
+  round: number;
+  deliverables: DeliverableRow[];
   planStatus: string;
   planError: string | null;
   planId: string | null;
@@ -100,6 +114,15 @@ export default function JourneyPanel({
       })
     );
 
+  const deliverableAction = (id: string, action: "approve" | "hide" | "delete") =>
+    call(`d-${id}`, () =>
+      fetch(`/api/deliverables/${id}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action }),
+      })
+    );
+
   async function approve() {
     const saved = await journeyAction("picks", { action: "resources", include: picks });
     if (saved) await journeyAction("approve", { action: "approve" });
@@ -172,7 +195,7 @@ export default function JourneyPanel({
 
       {journey && (
         <div className="mt-5 space-y-5">
-          <ol className="grid gap-2 sm:grid-cols-5">
+          <ol className="grid gap-2 sm:grid-cols-3 lg:grid-cols-6">
             {journey.steps.map((s, i) => (
               <li key={i} className={`rounded-lg border px-3 py-2 text-xs ${s.done ? "border-emerald-200 bg-emerald-50" : "border-slate-200"}`}>
                 <p className="font-semibold text-slate-800">
@@ -192,7 +215,7 @@ export default function JourneyPanel({
                   <li key={s.id} className="flex flex-wrap items-center justify-between gap-3 py-2.5">
                     <div>
                       <p className="text-sm font-medium text-slate-900">
-                        Received {fmt(s.submittedAt)} <span className="font-normal text-slate-500">({s.source}, {s.sizeLabel})</span>
+                        Round {s.round} · received {fmt(s.submittedAt)} <span className="font-normal text-slate-500">({s.source}, {s.sizeLabel})</span>
                       </p>
                       <p className="text-xs text-slate-500">
                         {s.bureaus.join(", ") || "Bureaus not detected"} ·{" "}
@@ -228,6 +251,102 @@ export default function JourneyPanel({
             </div>
           )}
 
+          <div>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                Letters and documents (round {journey.round})
+              </h3>
+              <label className="cursor-pointer rounded-md bg-white px-3 py-1.5 text-xs font-medium text-slate-700 ring-1 ring-slate-300">
+                {busy === "upload" ? "Uploading…" : "Upload letter PDFs"}
+                <input
+                  type="file"
+                  accept="application/pdf"
+                  multiple
+                  hidden
+                  disabled={busy !== null}
+                  onChange={(e) => {
+                    const files = Array.from(e.target.files ?? []);
+                    e.target.value = "";
+                    if (!files.length) return;
+                    const form = new FormData();
+                    files.forEach((f) => form.append("files", f));
+                    form.append("kind", "letter");
+                    call("upload", () => fetch(`/api/journeys/${journey.id}/deliverables`, { method: "POST", body: form }));
+                  }}
+                />
+              </label>
+            </div>
+            <p className="mt-1 text-xs text-slate-500">
+              Letters from the PPG back office or uploaded here wait for your OK. The client can download them only after you approve.
+            </p>
+            {journey.deliverables.length === 0 ? (
+              <p className="mt-2 text-sm text-slate-500">None yet.</p>
+            ) : (
+              <ul className="mt-2 divide-y divide-slate-100">
+                {journey.deliverables.map((d) => (
+                  <li key={d.id} className="flex flex-wrap items-center justify-between gap-3 py-2.5">
+                    <div>
+                      <p className="text-sm font-medium text-slate-900">
+                        {d.title}{" "}
+                        <span
+                          className={`ml-1 rounded-full px-2 py-0.5 text-xs font-semibold ${
+                            d.status === "approved"
+                              ? "bg-emerald-100 text-emerald-800"
+                              : d.status === "pending"
+                                ? "bg-amber-100 text-amber-800"
+                                : "bg-slate-100 text-slate-600"
+                          }`}
+                        >
+                          {d.status === "approved" ? "Client can download" : d.status === "pending" ? "Waiting for your OK" : "Hidden"}
+                        </span>
+                      </p>
+                      <p className="text-xs text-slate-500">
+                        Round {d.round} · {d.source === "pipeline" ? "from PPG back office" : "uploaded here"} · {fmt(d.createdAt)}
+                        {d.clientDownloadedAt ? ` · client downloaded ${fmt(d.clientDownloadedAt)}` : ""}
+                      </p>
+                    </div>
+                    <div className="flex gap-2">
+                      <a href={`/api/deliverables/${d.id}`} className="rounded-md bg-white px-3 py-1.5 text-xs font-medium text-slate-700 ring-1 ring-slate-300">
+                        Read
+                      </a>
+                      {d.status !== "approved" ? (
+                        <button
+                          type="button"
+                          disabled={busy !== null}
+                          onClick={() => deliverableAction(d.id, "approve")}
+                          className="rounded-md bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
+                        >
+                          Approve for client
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={busy !== null}
+                          onClick={() => deliverableAction(d.id, "hide")}
+                          className="rounded-md bg-white px-3 py-1.5 text-xs font-medium text-slate-700 ring-1 ring-slate-300 disabled:opacity-50"
+                        >
+                          Hide
+                        </button>
+                      )}
+                      {d.status !== "approved" && (
+                        <button
+                          type="button"
+                          disabled={busy !== null}
+                          onClick={() => {
+                            if (confirm(`Delete "${d.title}"?`)) deliverableAction(d.id, "delete");
+                          }}
+                          className="rounded-md bg-white px-3 py-1.5 text-xs font-medium text-red-700 ring-1 ring-red-200 disabled:opacity-50"
+                        >
+                          Delete
+                        </button>
+                      )}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
           {journey.profile && (
             <div>
               <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Goal answers</h3>
@@ -257,7 +376,7 @@ export default function JourneyPanel({
                     onClick={() => journeyAction("rebuild", { action: "rebuild" })}
                     className="rounded-md bg-white px-3 py-1.5 text-xs font-medium text-slate-700 ring-1 ring-slate-300 disabled:opacity-50"
                   >
-                    {journey.planId ? "Rebuild" : "Build plan now"}
+                    {journey.planId ? "Rebuild with Claude here" : "Build plan with Claude here"}
                   </button>
                 )}
                 {journey.planStatus === "ready_for_review" && (

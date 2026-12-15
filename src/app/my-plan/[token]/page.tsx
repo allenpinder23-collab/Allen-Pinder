@@ -49,6 +49,16 @@ export default async function MyPlanPage({ params }: { params: Promise<{ token: 
 
   const j = state.journey;
   const reports = await prisma.creditReportSubmission.count({ where: { journeyId: j.id } });
+  const lastReport = await prisma.creditReportSubmission.findFirst({
+    where: { journeyId: j.id },
+    orderBy: { submittedAt: "desc" },
+    select: { submittedAt: true, round: true },
+  });
+  const letters = await prisma.journeyDeliverable.findMany({
+    where: { journeyId: j.id, status: "approved" },
+    orderBy: [{ round: "desc" }, { createdAt: "asc" }],
+    select: { id: true, title: true, round: true, kind: true, approvedAt: true },
+  });
   const answers = decJson<Questionnaire>(j.answersEnc, j.answersIv, j.answersTag);
 
   let plan: ClientPlanView | null = null;
@@ -64,7 +74,7 @@ export default async function MyPlanPage({ params }: { params: Promise<{ token: 
   }
 
   return (
-    <main className={`${serif.variable} ${sans.variable} min-h-screen bg-white font-[family-name:var(--font-sans)] text-[#0f1b33]`}>
+    <main className={`${serif.variable} ${sans.variable} min-h-screen overflow-x-hidden bg-white font-[family-name:var(--font-sans)] text-[#0f1b33]`}>
       <JourneyView
         token={token}
         firstName={firstName(j.client.fullName)}
@@ -83,6 +93,9 @@ export default async function MyPlanPage({ params }: { params: Promise<{ token: 
           actionsDone: parseIdList(j.actionsDone),
         }}
         plan={plan}
+        letters={letters.map((l) => ({ id: l.id, title: l.title, round: l.round, kind: l.kind, approvedAt: l.approvedAt?.toISOString() ?? null }))}
+        round={j.round}
+        lastReport={lastReport ? { at: lastReport.submittedAt.toISOString(), round: lastReport.round } : null}
       />
     </main>
   );

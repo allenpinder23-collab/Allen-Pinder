@@ -2,7 +2,8 @@ import { prisma } from "./db";
 import { encryptString } from "./crypto";
 import { generateClientPlan } from "./claude";
 import { checkReport, readSubmissionHtml } from "./intake";
-import { decJson, encJson, profileText, QuestionnaireSchema } from "./journey";
+import { decJson, encJson, profileText, QuestionnaireSchema, type ResourceList } from "./journey";
+import type { ClientPlan } from "./types";
 import { searchResources } from "./resources";
 import { logAudit } from "./auth";
 
@@ -48,42 +49,52 @@ export async function buildJourneyPlan(journeyId: string): Promise<void> {
       searchResources(profile),
     ]);
 
-    const encrypted = encryptString(JSON.stringify(plan));
-    const saved = await prisma.plan.create({
-      data: {
-        clientId: journey.clientId,
-        generatedById: journey.createdById,
-        encryptedData: encrypted.ciphertext,
-        iv: encrypted.iv,
-        authTag: encrypted.authTag,
-        scoreRangeLabel: plan.currentScoreEstimate.range,
-        monthlyCashFlow: plan.monthlyCashFlow,
-        targetIncrease: plan.targetScoreIncrease,
-      },
-    });
-    const r = encJson(resources);
-    await prisma.clientJourney.update({
-      where: { id: journeyId },
-      data: {
-        planStatus: "ready_for_review",
-        planError: null,
-        planId: saved.id,
-        resourcesEnc: r.enc,
-        resourcesIv: r.iv,
-        resourcesTag: r.tag,
-        approvedAt: null,
-        approvedById: null,
-        actionsDone: "[]",
-      },
-    });
+    const planId = await savePlanForReview({ id: journeyId, clientId: journey.clientId, createdById: journey.createdById }, plan, resources);
     await logAudit({
       action: "journey_plan_built",
       targetType: "client_journey",
       targetId: journeyId,
-      metadata: { clientId: journey.clientId, planId: saved.id, resources: resources.resources.length },
+      metadata: { clientId: journey.clientId, planId, resources: resources.resources.length },
     });
   } catch (err) {
     console.error("Journey plan build failed:", err);
     await fail(err instanceof Error ? err.message : "Something went wrong building the plan.");
   }
+}
+
+/** Saves a plan (built here or handed back by the PPG back office) and leaves it waiting for the advisor's approval. */
+export async function savePlanForReview(
+  journey: { id: string; clientId: string; createdById: string },
+  plan: ClientPlan,
+  resources: ResourceList
+): Promise<string> {
+  const encrypted = encryptString(JSON.stringify(plan));
+  const saved = await prisma.plan.create({
+    data: {
+      clientId: journey.clientId,
+      generatedById: journey.createdById,
+      encryptedData: encrypted.ciphertext,
+      iv: encrypted.iv,
+      authTag: encrypted.authTag,
+      scoreRangeLabel: plan.currentScoreEstimate.range,
+      monthlyCashFlow: plan.monthlyCashFlow,
+      targetIncrease: plan.targetScoreIncrease,
+    },
+  });
+  const r = encJson(resources);
+  await prisma.clientJourney.update({
+    where: { id: journey.id },
+    data: {
+      planStatus: "ready_for_review",
+      planError: null,
+      planId: saved.id,
+      resourcesEnc: r.enc,
+      resourcesIv: r.iv,
+      resourcesTag: r.tag,
+      approvedAt: null,
+      approvedById: null,
+      actionsDone: "[]",
+    },
+  });
+  return saved.id;
 }

@@ -35,7 +35,17 @@ export default async function ClientDetailPage({
         orderBy: { createdAt: "desc" },
         include: { generatedBy: { select: { name: true } } },
       },
-      journeys: { where: { revokedAt: null }, orderBy: { createdAt: "desc" }, take: 1 },
+      journeys: {
+        where: { revokedAt: null },
+        orderBy: { createdAt: "desc" },
+        take: 1,
+        include: {
+          deliverables: {
+            orderBy: [{ round: "desc" }, { createdAt: "asc" }],
+            select: { id: true, title: true, round: true, kind: true, status: true, source: true, createdAt: true, clientDownloadedAt: true },
+          },
+        },
+      },
       intakeSubs: {
         orderBy: { submittedAt: "desc" },
         take: 10,
@@ -44,6 +54,7 @@ export default async function ClientDetailPage({
           submittedAt: true,
           source: true,
           byteSize: true,
+          round: true,
           summary: true,
           downloadedAt: true,
           purgedAt: true,
@@ -64,6 +75,7 @@ export default async function ClientDetailPage({
     held: s.purgedAt === null,
     downloadedAt: s.downloadedAt?.toISOString() ?? null,
     purgedAt: s.purgedAt?.toISOString() ?? null,
+    round: s.round,
   }));
 
   const j = client.journeys[0];
@@ -86,8 +98,19 @@ export default async function ClientDetailPage({
         },
         { label: "Goal questions", done: Boolean(j.questionnaireAt), detail: j.goal ? GOALS[j.goal as Goal] : undefined },
         { label: "Plan approved", done: j.planStatus === "approved" },
+        {
+          label: `Round ${j.round} letters`,
+          done: j.deliverables.some((d) => d.round === j.round && d.kind === "letter" && d.status === "approved"),
+          detail: j.deliverables.some((d) => d.round === j.round && d.status === "pending") ? "waiting for your OK" : undefined,
+        },
       ],
       profile: answers.success ? profileText(answers.data) + (j.statementsAt ? "\nBank statements: sent" : "") : null,
+      round: j.round,
+      deliverables: j.deliverables.map((d) => ({
+        ...d,
+        createdAt: d.createdAt.toISOString(),
+        clientDownloadedAt: d.clientDownloadedAt?.toISOString() ?? null,
+      })),
       planStatus: j.planStatus,
       planError: j.planError,
       planId: j.planId,

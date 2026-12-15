@@ -8,7 +8,8 @@ import { findJourney } from "@/lib/journey";
 
 export const runtime = "nodejs";
 
-const MAX_SENDS_PER_JOURNEY = 5;
+// Round 1 plus updated reports for later rounds over the 6-month link.
+const MAX_SENDS_PER_JOURNEY = 12;
 const LINK_ERRORS = {
   not_found: "This link isn't valid. Please ask Pinder's Prosperity Group for a new one.",
   expired: "This link has expired. Please ask Pinder's Prosperity Group for a new one.",
@@ -26,7 +27,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ tok
 
   const sent = await prisma.creditReportSubmission.count({ where: { journeyId: journey.id } });
   if (sent >= MAX_SENDS_PER_JOURNEY) {
-    return NextResponse.json({ error: "We already have your report. Please contact your advisor to send another." }, { status: 429 });
+    return NextResponse.json({ error: "You've sent the most reports this link allows. Please contact your advisor." }, { status: 429 });
   }
 
   const declared = Number(req.headers.get("content-length") || 0);
@@ -65,6 +66,13 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ tok
   const check = checkReport(raw);
   if (!check.ok) return NextResponse.json({ error: check.error }, { status: 422 });
 
+  // A report sent after this round's letters were released starts the next round.
+  const released = await prisma.journeyDeliverable.count({
+    where: { journeyId: journey.id, round: journey.round, status: "approved", kind: "letter" },
+  });
+  const round = released > 0 ? journey.round + 1 : journey.round;
+  if (round !== journey.round) await prisma.clientJourney.update({ where: { id: journey.id }, data: { round } });
+
   const encrypted = encryptString(raw);
   const saved = await prisma.creditReportSubmission.create({
     data: {
@@ -76,6 +84,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ tok
       source,
       byteSize: Buffer.byteLength(raw, "utf8"),
       summary: buildSummary(check),
+      round,
     },
   });
 
@@ -83,9 +92,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ tok
     action: "credit_report_received",
     targetType: "credit_report_submission",
     targetId: saved.id,
-    metadata: { clientId: journey.clientId, journeyId: journey.id, source, bureaus: check.bureaus },
+    metadata: { clientId: journey.clientId, journeyId: journey.id, source, bureaus: check.bureaus, round },
   });
   await purgeStaleSubmissions().catch(() => undefined);
 
-  return NextResponse.json({ ok: true, bureaus: check.bureaus });
+  return NextResponse.json({ ok: true, bureaus: check.bureaus, round });
 }
