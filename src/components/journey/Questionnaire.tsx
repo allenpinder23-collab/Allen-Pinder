@@ -32,7 +32,7 @@ function Select({
   return (
     <label className="block text-sm font-medium text-slate-700">
       {label}
-      <select className={field} value={value} onChange={(e) => onChange(name, e.target.value)}>
+      <select className={field} name={name} value={value} onChange={(e) => onChange(name, e.target.value)}>
         <option value="">Choose one</option>
         {options.map(([v, l]) => (
           <option key={v} value={v}>
@@ -52,6 +52,7 @@ function Text({
   type = "text",
   placeholder,
   inputMode,
+  autoComplete,
 }: {
   label: string;
   name: string;
@@ -60,6 +61,7 @@ function Text({
   type?: string;
   placeholder?: string;
   inputMode?: "numeric" | "text";
+  autoComplete?: string;
 }) {
   return (
     <label className="block text-sm font-medium text-slate-700">
@@ -67,6 +69,8 @@ function Text({
       <input
         className={field}
         type={type}
+        name={name}
+        autoComplete={autoComplete ?? "off"}
         inputMode={inputMode}
         value={value}
         placeholder={placeholder}
@@ -74,6 +78,23 @@ function Text({
       />
     </label>
   );
+}
+
+const STATES: Record<string, string> = {
+  alabama: "AL", alaska: "AK", arizona: "AZ", arkansas: "AR", california: "CA", colorado: "CO", connecticut: "CT",
+  delaware: "DE", "district of columbia": "DC", florida: "FL", georgia: "GA", hawaii: "HI", idaho: "ID", illinois: "IL",
+  indiana: "IN", iowa: "IA", kansas: "KS", kentucky: "KY", louisiana: "LA", maine: "ME", maryland: "MD",
+  massachusetts: "MA", michigan: "MI", minnesota: "MN", mississippi: "MS", missouri: "MO", montana: "MT", nebraska: "NE",
+  nevada: "NV", "new hampshire": "NH", "new jersey": "NJ", "new mexico": "NM", "new york": "NY", "north carolina": "NC",
+  "north dakota": "ND", ohio: "OH", oklahoma: "OK", oregon: "OR", pennsylvania: "PA", "rhode island": "RI",
+  "south carolina": "SC", "south dakota": "SD", tennessee: "TN", texas: "TX", utah: "UT", vermont: "VT", virginia: "VA",
+  washington: "WA", "west virginia": "WV", wisconsin: "WI", wyoming: "WY", "puerto rico": "PR",
+};
+
+/** Phone autofill may give "Ohio" or "OH"; keep the 2-letter code. */
+function toStateCode(val: string): string {
+  const full = STATES[val.trim().toLowerCase()];
+  return full ?? val.replace(/[^A-Za-z]/g, "").toUpperCase().slice(0, 2);
 }
 
 const REQUIRED = ["city", "state", "zip", "householdSize", "incomeRange", "employment", "military", "timeline", "savingsOnHand"];
@@ -135,7 +156,14 @@ export default function Questionnaire({
   }
 
   return (
-    <div className="space-y-6">
+    <form
+      className="space-y-6"
+      autoComplete="on"
+      onSubmit={(e) => {
+        e.preventDefault();
+        submit();
+      }}
+    >
       <div hidden={Boolean(presetGoal)}>
         <p className="font-semibold text-[#0d2147]">What do you want to get ready for?</p>
         <div className="mt-3 grid gap-3 sm:grid-cols-3">
@@ -162,13 +190,26 @@ export default function Questionnaire({
             <legend className="font-semibold text-[#0d2147]">About you</legend>
             <div className="grid grid-cols-6 gap-3">
               <div className="col-span-6 sm:col-span-3">
-                <Text label="City" name="city" value={v("city")} onChange={set} />
+                <Text label="City" name="city" value={v("city")} onChange={set} autoComplete="address-level2" />
               </div>
               <div className="col-span-2 sm:col-span-1">
-                <Text label="State" name="state" value={v("state")} onChange={(k, val) => set(k, val.toUpperCase().slice(0, 2))} />
+                <Text
+                  label="State"
+                  name="state"
+                  value={v("state")}
+                  onChange={(k, val) => set(k, toStateCode(val))}
+                  autoComplete="address-level1"
+                />
               </div>
               <div className="col-span-4 sm:col-span-2">
-                <Text label="ZIP" name="zip" value={v("zip")} onChange={set} inputMode="numeric" />
+                <Text
+                  label="ZIP"
+                  name="zip"
+                  value={v("zip")}
+                  onChange={(k, val) => set(k, val.replace(/\D/g, "").slice(0, 5))}
+                  inputMode="numeric"
+                  autoComplete="postal-code"
+                />
               </div>
             </div>
             <Select
@@ -351,8 +392,7 @@ export default function Questionnaire({
           {error && <div className="rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-700">{error}</div>}
 
           <button
-            type="button"
-            onClick={submit}
+            type="submit"
             disabled={busy}
             className="w-full rounded-xl bg-[#0d2147] px-4 py-3.5 text-base font-semibold text-white disabled:opacity-50"
           >
@@ -360,6 +400,6 @@ export default function Questionnaire({
           </button>
         </>
       )}
-    </div>
+    </form>
   );
 }
