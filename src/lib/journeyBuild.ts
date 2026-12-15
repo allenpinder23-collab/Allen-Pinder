@@ -93,7 +93,6 @@ export async function savePlanForReview(
       resourcesTag: r.tag,
       approvedAt: null,
       approvedById: null,
-      actionsDone: "[]",
     },
   });
   return saved.id;

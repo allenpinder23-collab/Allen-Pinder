@@ -37,6 +37,7 @@ export interface JourneyRow {
   planStatus: string;
   planError: string | null;
   planId: string | null;
+  hasLivePlan: boolean;
   resources: {
     id: string;
     title: string;
@@ -389,7 +390,7 @@ export default function JourneyPanel({
                     Approve and show to client
                   </button>
                 )}
-                {journey.planStatus === "approved" && (
+                {journey.hasLivePlan && (
                   <button
                     type="button"
                     disabled={busy !== null}
@@ -402,6 +403,9 @@ export default function JourneyPanel({
               </div>
             </div>
             {journey.planError && <p className="mt-2 text-sm text-red-700">{journey.planError}</p>}
+            {journey.hasLivePlan && journey.planStatus !== "approved" && (
+              <p className="mt-2 text-sm text-slate-500">The client still sees the earlier approved plan until you approve this one.</p>
+            )}
             {journey.planStatus === "building" && (
               <p className="mt-2 text-sm text-slate-500">This takes a few minutes. Refresh the page to check.</p>
             )}

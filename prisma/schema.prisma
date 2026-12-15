@@ -134,6 +134,8 @@ model ClientJourney {
   freezeStepAt DateTime?
   // Dispute round. Goes up when the client sends a new report after a round's letters were released.
   round        Int       @default(1)
+  // JSON object: round number -> ISO date the client said they mailed that round's letters.
+  mailedRounds String    @default("{}")
   deliverables JourneyDeliverable[]
 
   // Goal track (home | car | business). Full answers are encrypted below.
@@ -153,6 +155,12 @@ model ClientJourney {
   planStatus       String    @default("none")
   planError        String?
   planId           String?
+  // What the client sees: the last approved plan, saved as the client view (encrypted).
+  // A newer plan waiting for review doesn't replace it until approved.
+  livePlanId       String?
+  liveViewEnc      String?
+  liveViewIv       String?
+  liveViewTag      String?
   // Resource list found for this client (encrypted JSON; includes the advisor's picks).
   resourcesEnc     String?
   resourcesIv      String?

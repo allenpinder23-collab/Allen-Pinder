@@ -29,6 +29,9 @@ const RESOURCE_TYPE: Record<string, string> = {
   other: "Resource",
 };
 
+// Same as NEXT_REPORT_AFTER_DAYS in lib/journey (kept here so this client file has no server imports).
+const NEXT_REPORT_DAYS = 35;
+
 const usd = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
 
 type Tab = "recap" | "letters" | "report" | "plan" | "resources" | "update";
@@ -52,6 +55,7 @@ export default function Portal({
   plan: maybePlan,
   letters,
   round,
+  mailed: initialMailed,
   lastReport,
   initialDone,
   goalLabel,
@@ -61,6 +65,7 @@ export default function Portal({
   plan: ClientPlanView | null;
   letters: PortalLetter[];
   round: number;
+  mailed: Record<string, string>;
   lastReport: { at: string; round: number } | null;
   initialDone: string[];
   goalLabel: string | null;
@@ -73,6 +78,25 @@ export default function Portal({
   const [tab, setTab] = useState<Tab>(hasPlan ? "recap" : "letters");
   const [sentRound, setSentRound] = useState<number | null>(null);
   const lettersThisRound = letters.some((l) => l.round === round && l.kind === "letter");
+  const [mailed, setMailed] = useState<Record<string, string>>(initialMailed);
+  const mailedThis = mailed[String(round)];
+  const nextReport = mailedThis ? new Date(new Date(mailedThis).getTime() + NEXT_REPORT_DAYS * 86_400_000) : null;
+  const [now] = useState(() => Date.now());
+  const reportDue = nextReport !== null && nextReport.getTime() <= now;
+
+  function markMailed(r: number, done: boolean) {
+    setMailed((m) => {
+      const next = { ...m };
+      if (done) next[String(r)] = next[String(r)] ?? new Date().toISOString();
+      else delete next[String(r)];
+      return next;
+    });
+    fetch(`/api/journey/${token}/progress`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mailed: { round: r, done } }),
+    }).catch(() => undefined);
+  }
   const [done, setDone] = useState<string[]>(initialDone);
   const [month, setMonth] = useState<number>(() => {
     const firstOpen = plan.months.find((m) => m.actions.some((a) => !initialDone.includes(a.id)));
@@ -140,6 +164,29 @@ export default function Portal({
       <div key={tab} className="journey-in mt-6 space-y-8">
         {tab === "recap" && (
           <>
+            {(letters.length > 0 || reportDue) && (
+              <button
+                type="button"
+                onClick={() => setTab(reportDue ? "update" : "letters")}
+                className="flex w-full items-center justify-between gap-3 rounded-2xl border border-[#e6d6ab] bg-[#fdfaf2] p-4 text-left"
+              >
+                <span>
+                  <span className="block text-xs font-semibold uppercase tracking-[0.2em]" style={{ color: GOLD }}>
+                    {reportDue ? "Time for your next round" : `Round ${round} letters`}
+                  </span>
+                  <span className="mt-0.5 block font-semibold text-[#0d2147]">
+                    {reportDue
+                      ? "Send us your updated credit report"
+                      : mailedThis
+                        ? `Mailed ${fmtDate(mailedThis)}. Next report around ${nextReport ? fmtDate(nextReport.toISOString()) : ""}`
+                        : lettersThisRound
+                          ? "Your letters are ready to download and mail"
+                          : "Your letters"}
+                  </span>
+                </span>
+                <span className="text-[#0d2147]">→</span>
+              </button>
+            )}
             <section>
               <Eyebrow>Know your profile</Eyebrow>
               <H2>Your recap</H2>
@@ -376,6 +423,33 @@ export default function Portal({
                           </li>
                         ))}
                     </ul>
+                    {r === round && (
+                      <div className="mt-3 rounded-xl bg-[#fdfaf2] p-4">
+                        {mailed[String(r)] ? (
+                          <>
+                            <p className="text-sm font-semibold text-[#0d2147]">
+                              ✓ Mailed {fmtDate(mailed[String(r)])}
+                            </p>
+                            <p className="mt-1 text-sm text-slate-600">
+                              {reportDue
+                                ? "It's time: copy your report from ID Club and send it from the \"Send new report\" tab."
+                                : `Around ${nextReport ? fmtDate(nextReport.toISOString()) : ""}, copy your report from ID Club again and send it to us.`}
+                            </p>
+                            <button type="button" onClick={() => markMailed(r, false)} className="mt-2 text-xs text-slate-500 underline">
+                              Undo
+                            </button>
+                          </>
+                        ) : (
+                          <label className="flex items-start gap-3 text-sm">
+                            <input type="checkbox" onChange={() => markMailed(r, true)} className="mt-0.5 h-5 w-5 shrink-0 accent-[#b8902f]" />
+                            <span>
+                              <span className="block font-semibold text-[#0d2147]">I mailed my round {r} letters</span>
+                              <span className="block text-slate-600">We&apos;ll remind you here when it&apos;s time to send your new report.</span>
+                            </span>
+                          </label>
+                        )}
+                      </div>
+                    )}
                   </div>
                 ))}
               </>
@@ -392,6 +466,11 @@ export default function Portal({
                 ? "After the bureaus answer your letters (about 30 to 45 days), open ID Club, copy your report again, and paste it here. We'll check what changed and prepare your next round."
                 : "If your report changed or your advisor asked for a fresh copy, paste it here."}
             </p>
+            {nextReport && !reportDue && (
+              <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                Your letters went out {fmtDate(mailedThis!)}. Best time to send your new report: on or after {fmtDate(nextReport.toISOString())}, once the bureaus have answered.
+              </p>
+            )}
             {lastReport && (
               <p className="mt-2 text-sm text-slate-500">
                 Last report received {fmtDate(lastReport.at)} (round {lastReport.round}).

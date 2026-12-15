@@ -202,6 +202,19 @@ back office. Screens, with a transition between each:
    sent after a round's letters were released starts the next round.
 
 Allen can also upload letter PDFs by hand on the client page (same approval).
+
+- **Needs you** (`/queue`, first item in the menu): every letter and plan
+  waiting for Allen's OK, failed builds, reports not picked up after a day,
+  late next-round reports, links about to expire, and where each client is.
+- **Mailed tracking**: on the Letters tab the client ticks "I mailed my round
+  N letters"; the portal then shows the date to send the next report (35 days
+  later) and Allen sees "client mailed" on the client page.
+- **Approved plans are frozen**: approving saves exactly what the client sees.
+  A newer plan (round 2) waits for review while the client keeps seeing the
+  last approved one.
+- **Back-office helper**: `APP_URL=… PPG_PIPELINE_KEY=… npm run back-office --
+  list | pickup <id> <dir> | letters <journeyId> <round> <pdfs…> | plan <journeyId> <plan.json>`.
+- **Tests**: `npm test` (Snapshot scoring, rounds, client-safe text, pipeline key).
 The built-in Claude plan build is off by default; set `JOURNEY_AUTO_PLAN=1`
 to turn it back on (the advisor's **Build plan with Claude here** button
 works either way).

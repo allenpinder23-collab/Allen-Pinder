@@ -59,6 +59,7 @@ export default function JourneyView({
   plan,
   letters,
   round,
+  mailed,
   lastReport,
 }: {
   token: string;
@@ -69,6 +70,7 @@ export default function JourneyView({
   plan: ClientPlanView | null;
   letters: PortalLetter[];
   round: number;
+  mailed: Record<string, string>;
   lastReport: { at: string; round: number } | null;
 }) {
   const portalReady = plan !== null || letters.length > 0;
@@ -386,6 +388,7 @@ export default function JourneyView({
                   plan={plan}
                   letters={letters}
                   round={round}
+                  mailed={mailed}
                   lastReport={lastReport}
                   initialDone={initial.actionsDone}
                   goalLabel={goal ? GOAL_LABEL[goal] : initial.goalLabel}

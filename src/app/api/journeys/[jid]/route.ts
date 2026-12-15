@@ -3,6 +3,9 @@ import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { checkApiAuth, logAudit } from "@/lib/auth";
 import { ResourceList, decJson, encJson } from "@/lib/journey";
+import { decryptString } from "@/lib/crypto";
+import { toClientView } from "@/lib/planView";
+import { ClientPlanSchema } from "@/lib/types";
 import { buildJourneyPlan } from "@/lib/journeyBuild";
 
 export const runtime = "nodejs";
@@ -54,18 +57,44 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ jid
       if (journey.planStatus !== "ready_for_review" || !journey.planId) {
         return NextResponse.json({ error: "There's no plan waiting for review." }, { status: 409 });
       }
+      const row = await prisma.plan.findUnique({ where: { id: journey.planId } });
+      const parsed = row
+        ? ClientPlanSchema.safeParse(JSON.parse(decryptString({ ciphertext: row.encryptedData, iv: row.iv, authTag: row.authTag })))
+        : null;
+      if (!parsed?.success) return NextResponse.json({ error: "That plan couldn't be read. Rebuild it." }, { status: 422 });
+      const resources = decJson<ResourceList>(journey.resourcesEnc, journey.resourcesIv, journey.resourcesTag)?.resources ?? [];
+      // Freeze exactly what the client will see, so later plans or resource edits don't leak before approval.
+      const view = encJson(toClientView(parsed.data, resources, Boolean(journey.statementsAt)));
       await prisma.clientJourney.update({
         where: { id: jid },
-        data: { planStatus: "approved", approvedAt: new Date(), approvedById: auth.user.id },
+        data: {
+          planStatus: "approved",
+          approvedAt: new Date(),
+          approvedById: auth.user.id,
+          livePlanId: journey.planId,
+          liveViewEnc: view.enc,
+          liveViewIv: view.iv,
+          liveViewTag: view.tag,
+          // A new plan has new steps; keep tick-offs only when re-approving the same plan.
+          ...(journey.livePlanId !== journey.planId ? { actionsDone: "[]" } : {}),
+        },
       });
       await audit("journey_plan_approved");
       return NextResponse.json({ ok: true });
     }
     case "unapprove": {
-      if (journey.planStatus !== "approved") return NextResponse.json({ error: "Plan isn't showing." }, { status: 409 });
+      if (!journey.liveViewEnc) return NextResponse.json({ error: "Plan isn't showing." }, { status: 409 });
       await prisma.clientJourney.update({
         where: { id: jid },
-        data: { planStatus: "ready_for_review", approvedAt: null, approvedById: null },
+        data: {
+          planStatus: journey.planStatus === "approved" ? "ready_for_review" : journey.planStatus,
+          approvedAt: null,
+          approvedById: null,
+          livePlanId: null,
+          liveViewEnc: null,
+          liveViewIv: null,
+          liveViewTag: null,
+        },
       });
       await audit("journey_plan_hidden");
       return NextResponse.json({ ok: true });

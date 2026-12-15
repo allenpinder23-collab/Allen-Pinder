@@ -35,6 +35,7 @@ export async function saveDeliverables(opts: {
   if (!opts.files.length) return { ok: false, error: "Attach at least one PDF." };
   if (opts.files.length > MAX_FILES_PER_UPLOAD) return { ok: false, error: `Send up to ${MAX_FILES_PER_UPLOAD} files at a time.` };
 
+  if (opts.files.reduce((t, f) => t + f.size, 0) > 20 * 1024 * 1024) return { ok: false, error: "Send under 20 MB at a time." };
   const prepared: { name: string; bytes: Buffer }[] = [];
   for (const f of opts.files) {
     if (f.size > MAX_DELIVERABLE_BYTES) return { ok: false, error: `${f.name} is over 4 MB.` };

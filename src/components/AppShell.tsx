@@ -12,6 +12,7 @@ interface ShellUser {
 }
 
 const NAV_ITEMS = [
+  { href: "/queue", label: "Needs you", icon: InboxIcon },
   { href: "/clients", label: "Clients", icon: ClientsIcon },
 ];
 
@@ -93,6 +94,20 @@ export default function AppShell({
 
       <div className="flex min-h-full flex-1 flex-col bg-slate-50">{children}</div>
     </div>
+  );
+}
+
+function InboxIcon({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" className={className}>
+      <path
+        d="M3 11.5 5 4.5h10l2 7M3 11.5V15.5h14v-4M3 11.5h4l1 2h4l1-2h4"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
   );
 }
 

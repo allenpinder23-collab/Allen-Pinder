@@ -256,3 +256,26 @@ export function firstName(fullName: string): string {
 export function journeyUrl(base: string, token: string): string {
   return `${base.replace(/\/+$/, "")}/my-plan/${token}`;
 }
+
+// ---------------------------------------------------------------------------
+// Rounds: when the client mailed each round's letters, and when to ask for a new report
+// ---------------------------------------------------------------------------
+
+/** Days after mailing before we ask for a fresh report (bureaus have 30 days, plus mail time). */
+export const NEXT_REPORT_AFTER_DAYS = 35;
+
+export function parseMailed(raw: string | null | undefined): Record<string, string> {
+  try {
+    const v = JSON.parse(raw || "{}");
+    if (!v || typeof v !== "object" || Array.isArray(v)) return {};
+    return Object.fromEntries(
+      Object.entries(v).filter(([k, d]) => /^\d{1,2}$/.test(k) && typeof d === "string" && !Number.isNaN(Date.parse(d)))
+    ) as Record<string, string>;
+  } catch {
+    return {};
+  }
+}
+
+export function nextReportDate(mailedIso: string): Date {
+  return new Date(new Date(mailedIso).getTime() + NEXT_REPORT_AFTER_DAYS * 24 * 60 * 60 * 1000);
+}

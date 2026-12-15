@@ -17,6 +17,7 @@ import {
   firstName,
   parseIdList,
   profileText,
+  parseMailed,
 } from "@/lib/journey";
 
 export default async function ClientDetailPage({
@@ -101,7 +102,15 @@ export default async function ClientDetailPage({
         {
           label: `Round ${j.round} letters`,
           done: j.deliverables.some((d) => d.round === j.round && d.kind === "letter" && d.status === "approved"),
-          detail: j.deliverables.some((d) => d.round === j.round && d.status === "pending") ? "waiting for your OK" : undefined,
+          detail:
+            [
+              j.deliverables.some((d) => d.round === j.round && d.status === "pending") ? "waiting for your OK" : "",
+              parseMailed(j.mailedRounds)[String(j.round)]
+                ? `client mailed ${new Date(parseMailed(j.mailedRounds)[String(j.round)]).toLocaleDateString("en-US")}`
+                : "",
+            ]
+              .filter(Boolean)
+              .join(" · ") || undefined,
         },
       ],
       profile: answers.success ? profileText(answers.data) + (j.statementsAt ? "\nBank statements: sent" : "") : null,
@@ -114,6 +123,7 @@ export default async function ClientDetailPage({
       planStatus: j.planStatus,
       planError: j.planError,
       planId: j.planId,
+      hasLivePlan: Boolean(j.liveViewEnc),
       resources:
         resources?.resources.map((r) => ({
           id: r.id,

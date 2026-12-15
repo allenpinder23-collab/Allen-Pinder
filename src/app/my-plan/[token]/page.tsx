@@ -1,21 +1,19 @@
 import type { Metadata } from "next";
 import { Inter, Playfair_Display } from "next/font/google";
 import { prisma } from "@/lib/db";
-import { decryptString } from "@/lib/crypto";
-import { ClientPlanSchema } from "@/lib/types";
 import {
   FREEZES,
   GOALS,
   ID_CLUB_URL,
   type Goal,
   type Questionnaire,
-  type ResourceList,
   decJson,
   findJourney,
   firstName,
   parseIdList,
+  parseMailed,
 } from "@/lib/journey";
-import { toClientView, type ClientPlanView } from "@/lib/planView";
+import type { ClientPlanView } from "@/lib/planView";
 import JourneyView from "@/components/journey/JourneyView";
 
 export const dynamic = "force-dynamic";
@@ -61,17 +59,8 @@ export default async function MyPlanPage({ params }: { params: Promise<{ token: 
   });
   const answers = decJson<Questionnaire>(j.answersEnc, j.answersIv, j.answersTag);
 
-  let plan: ClientPlanView | null = null;
-  if (j.planStatus === "approved" && j.planId) {
-    const row = await prisma.plan.findUnique({ where: { id: j.planId } });
-    if (row) {
-      const parsed = ClientPlanSchema.safeParse(
-        JSON.parse(decryptString({ ciphertext: row.encryptedData, iv: row.iv, authTag: row.authTag }))
-      );
-      const resources = decJson<ResourceList>(j.resourcesEnc, j.resourcesIv, j.resourcesTag)?.resources ?? [];
-      if (parsed.success) plan = toClientView(parsed.data, resources, Boolean(j.statementsAt));
-    }
-  }
+  // Only the frozen, approved client view is ever shown here.
+  const plan = decJson<ClientPlanView>(j.liveViewEnc, j.liveViewIv, j.liveViewTag);
 
   return (
     <main className={`${serif.variable} ${sans.variable} min-h-screen overflow-x-hidden bg-white font-[family-name:var(--font-sans)] text-[#0f1b33]`}>
@@ -95,6 +84,7 @@ export default async function MyPlanPage({ params }: { params: Promise<{ token: 
         plan={plan}
         letters={letters.map((l) => ({ id: l.id, title: l.title, round: l.round, kind: l.kind, approvedAt: l.approvedAt?.toISOString() ?? null }))}
         round={j.round}
+        mailed={parseMailed(j.mailedRounds)}
         lastReport={lastReport ? { at: lastReport.submittedAt.toISOString(), round: lastReport.round } : null}
       />
     </main>
