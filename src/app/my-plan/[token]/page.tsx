@@ -8,6 +8,7 @@ import {
   GOALS,
   ID_CLUB_URL,
   type Goal,
+  type Questionnaire,
   type ResourceList,
   decJson,
   findJourney,
@@ -48,6 +49,7 @@ export default async function MyPlanPage({ params }: { params: Promise<{ token: 
 
   const j = state.journey;
   const reports = await prisma.creditReportSubmission.count({ where: { journeyId: j.id } });
+  const answers = decJson<Questionnaire>(j.answersEnc, j.answersIv, j.answersTag);
 
   let plan: ClientPlanView | null = null;
   if (j.planStatus === "approved" && j.planId) {
@@ -72,9 +74,11 @@ export default async function MyPlanPage({ params }: { params: Promise<{ token: 
           idClubDone: Boolean(j.idClubAt),
           reportSent: reports > 0,
           freezesDone: parseIdList(j.freezesDone),
+          freezeStepDone: Boolean(j.freezeStepAt),
           questionnaireDone: Boolean(j.questionnaireAt),
           goal: (j.goal as Goal | null) ?? null,
           goalLabel: j.goal ? GOALS[j.goal as Goal] : null,
+          snapshot: answers?.snapshot ?? null,
           planStatus: j.planStatus,
           actionsDone: parseIdList(j.actionsDone),
         }}

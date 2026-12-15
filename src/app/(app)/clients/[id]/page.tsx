@@ -79,7 +79,11 @@ export default async function ClientDetailPage({
       steps: [
         { label: "ID Club", done: Boolean(j.idClubAt) },
         { label: "Report sent", done: reportCount > 0 },
-        { label: "Freezes", done: freezes === FREEZE_IDS.length, detail: `${freezes} of ${FREEZE_IDS.length}` },
+        {
+          label: "Freezes (optional)",
+          done: freezes === FREEZE_IDS.length || Boolean(j.freezeStepAt),
+          detail: `${freezes} of ${FREEZE_IDS.length}${j.freezeStepAt && freezes < FREEZE_IDS.length ? ", rest skipped" : ""}`,
+        },
         { label: "Goal questions", done: Boolean(j.questionnaireAt), detail: j.goal ? GOALS[j.goal as Goal] : undefined },
         { label: "Plan approved", done: j.planStatus === "approved" },
       ],

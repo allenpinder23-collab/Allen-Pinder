@@ -167,7 +167,7 @@ Open http://localhost:3000 — you'll land on `/login`.
 Sign in as an admin and go to `/settings/users` to create additional
 advisor or admin accounts. There's no self-service signup by design.
 
-## Client journey page (ID Club report, freezes, goal, plan)
+## Client journey page (screen by screen: report, freezes, Snapshot, portal)
 
 Each client gets one private page, texted to them, that walks them through:
 

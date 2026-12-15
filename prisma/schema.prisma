@@ -130,6 +130,8 @@ model ClientJourney {
   idClubAt    DateTime?
   // JSON array of freeze ids the client ticked off (no personal data).
   freezesDone String    @default("[]")
+  // Set when the client finishes or skips the optional freeze screen.
+  freezeStepAt DateTime?
 
   // Goal track (home | car | business). Full answers are encrypted below.
   goal             String?

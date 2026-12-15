@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { prisma } from "./db";
 import { decryptString, encryptString, generateToken, sha256Hex } from "./crypto";
+import { SNAPSHOT_LABELS, SNAPSHOT_WORDS, SnapshotSchema, type Snapshot } from "./snapshot";
 
 /** A client's journey link stays open for 6 months (Allen, Dec 15, 2026). */
 export const JOURNEY_TTL_MS = 183 * 24 * 60 * 60 * 1000;
@@ -91,6 +92,8 @@ export const QuestionnaireSchema = z.object({
   ownership: z.array(z.enum(["woman", "minority", "veteran", "disabled"])).max(4).optional(),
   // Anything else
   notes: z.string().trim().max(1000).optional(),
+  // Loan-Readiness Snapshot answers (same 0-3 scale as pinderspg.com). Self-reported, before we read the report.
+  snapshot: SnapshotSchema.optional(),
 });
 export type Questionnaire = z.infer<typeof QuestionnaireSchema>;
 
@@ -148,6 +151,12 @@ export function profileText(q: Questionnaire): string {
       `Business: ${q.businessStage ? LABELS.businessStage[q.businessStage] : "stage not said"}; entity ${q.entityType ?? "not said"}; industry ${q.industry || "not said"}; revenue ${q.annualRevenue ? LABELS.annualRevenue[q.annualRevenue] : "not said"}`,
       `Funding needed: ${usd(q.fundingNeeded) ?? "not said"}; use of funds: ${q.useOfFunds || "not said"}; ownership: ${q.ownership?.length ? q.ownership.join(", ") + "-owned" : "none listed"}`
     );
+  }
+  if (q.snapshot) {
+    const parts = (Object.keys(SNAPSHOT_LABELS) as (keyof Snapshot)[]).map(
+      (k) => `${SNAPSHOT_LABELS[k]}: ${SNAPSHOT_WORDS[Number(q.snapshot![k])]}`
+    );
+    lines.push(`Client's own Snapshot answers (self-reported, check against the report): ${parts.join("; ")}`);
   }
   if (q.notes) lines.push(`Client notes: ${q.notes}`);
   return lines.join("\n");

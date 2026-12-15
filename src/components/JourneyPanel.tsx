@@ -116,7 +116,7 @@ export default function JourneyPanel({
         <div>
           <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Client journey page</h2>
           <p className="mt-1 text-sm text-slate-600">
-            One private link: ID Club, send report, freezes, goal questions, then their plan once you approve it.
+            One private link, screen by screen: ID Club and report, optional freezes, Snapshot and goal questions, then their portal once you approve the plan.
           </p>
         </div>
         <div className="flex gap-2">

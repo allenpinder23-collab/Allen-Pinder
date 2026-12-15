@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import type { Snapshot } from "@/lib/snapshot";
 
 type Goal = "home" | "car" | "business";
 type Answers = Record<string, string | string[]>;
@@ -77,8 +78,18 @@ function Text({
 
 const REQUIRED = ["city", "state", "zip", "householdSize", "incomeRange", "employment", "military", "timeline", "savingsOnHand"];
 
-export default function Questionnaire({ token, onDone }: { token: string; onDone: () => void }) {
-  const [goal, setGoal] = useState<Goal | null>(null);
+export default function Questionnaire({
+  token,
+  onDone,
+  presetGoal,
+  snapshot,
+}: {
+  token: string;
+  onDone: () => void;
+  presetGoal?: Goal;
+  snapshot?: Snapshot;
+}) {
+  const [goal, setGoal] = useState<Goal | null>(presetGoal ?? null);
   const [a, setA] = useState<Answers>({ state: "OH" });
   const [files, setFiles] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
@@ -98,7 +109,7 @@ export default function Questionnaire({ token, onDone }: { token: string; onDone
       return setError("Those statements are too large together. Send 1 or 2, or skip them for now.");
     }
 
-    const answers: Record<string, unknown> = { goal };
+    const answers: Record<string, unknown> = { goal, ...(snapshot ? { snapshot } : {}) };
     for (const [k, val] of Object.entries(a)) {
       if (Array.isArray(val) ? val.length : val !== "") answers[k] = val;
     }
@@ -125,7 +136,7 @@ export default function Questionnaire({ token, onDone }: { token: string; onDone
 
   return (
     <div className="space-y-6">
-      <div>
+      <div hidden={Boolean(presetGoal)}>
         <p className="font-semibold text-[#0d2147]">What do you want to get ready for?</p>
         <div className="mt-3 grid gap-3 sm:grid-cols-3">
           {GOAL_OPTIONS.map((g) => (
